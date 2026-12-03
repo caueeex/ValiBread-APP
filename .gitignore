@@ -40,3 +40,6 @@ backend/.env
 # generated native folders
 /ios
 /android
+
+# variáveis de ambiente (nunca versionar)
+.env

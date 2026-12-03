@@ -7,19 +7,30 @@ import React, {
   useState,
 } from 'react';
 import { loginRequest } from '../services/api';
-import { clearAuthSession, getStoredToken, getStoredUser, setAuthSession } from '../services/authStorage';
+import {
+  clearAuthSession,
+  getStoredToken,
+  getStoredUser,
+  setAuthSession,
+  tokenExpirado,
+  type StoredUser,
+} from '../services/authStorage';
 import { subscribeUnauthorized } from '../services/authEvents';
 
-export type AuthUser = { name: string; email: string };
+export type AuthUser = StoredUser;
 
 type AuthContextValue = {
   user: AuthUser | null;
   sessionReady: boolean;
+  /** Administrador ou Gerente: painel de gestão, relatórios e assistente (mesma regra do site). */
+  isGestao: boolean;
   login: (email: string, senha: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+export const PERFIS_GESTAO = ['Administrador', 'Gerente'];
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -31,8 +42,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const token = await getStoredToken();
         const stored = await getStoredUser();
-        if (!cancelled && token && stored) {
+        if (cancelled) return;
+        if (token && stored && !tokenExpirado(token)) {
           setUser(stored);
+        } else if (token || stored) {
+          await clearAuthSession();
         }
       } finally {
         if (!cancelled) setSessionReady(true);
@@ -43,17 +57,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    return subscribeUnauthorized(() => {
-      setUser(null);
-    });
-  }, []);
+  useEffect(() => subscribeUnauthorized(() => setUser(null)), []);
 
   const login = useCallback(async (email: string, senha: string) => {
-    const data = await loginRequest(email.trim(), senha);
+    const data = await loginRequest(email, senha);
     const u: AuthUser = {
+      id: data.usuario.id,
       name: data.usuario.nome,
       email: data.usuario.email,
+      perfil: data.usuario.perfil,
     };
     await setAuthSession(data.token, u);
     setUser(u);
@@ -68,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       sessionReady,
+      isGestao: !!user && PERFIS_GESTAO.includes(user.perfil),
       login,
       logout,
     }),

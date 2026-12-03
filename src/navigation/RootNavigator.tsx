@@ -5,7 +5,8 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ActivityIndicator, View } from 'react-native';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { useThemeMode } from '../context/ThemeModeContext';
 import { InventoryFiltersProvider } from '../context/InventoryFiltersContext';
@@ -34,7 +35,13 @@ function BootPlaceholder() {
 }
 
 function StackRoutes() {
-  const { user, sessionReady } = useAuth();
+  const { user, sessionReady, isGestao } = useAuth();
+  const queryClient = useQueryClient();
+
+  // Ao sair, descarta os dados em cache para a próxima conta não vê-los.
+  useEffect(() => {
+    if (sessionReady && !user) queryClient.clear();
+  }, [sessionReady, user, queryClient]);
 
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -45,11 +52,13 @@ function StackRoutes() {
       ) : (
         <>
           <Stack.Screen name="Main" component={MainWithFilters} />
-          <Stack.Screen
-            name="Chatbot"
-            component={ChatbotScreen}
-            options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-          />
+          {isGestao ? (
+            <Stack.Screen
+              name="Chatbot"
+              component={ChatbotScreen}
+              options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+            />
+          ) : null}
         </>
       )}
     </Stack.Navigator>

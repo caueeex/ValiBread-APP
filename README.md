@@ -1,87 +1,86 @@
 # 3IRMÃOS — App de gestão de estoque
 
-Aplicativo mobile em **React Native (Expo)** para acompanhamento de estoque, validade e movimentação, com dashboard, filtros, gráficos e assistente em chat (fluxo inicial preparado para integração futura).
+Aplicativo mobile em **React Native (Expo)** do sistema **ValiBread**. Ele usa a **mesma API e o mesmo assistente do site**, então os números, as regras de negócio e as permissões são os mesmos nos dois.
+
+## Como funciona
+
+```
+App mobile ──HTTP──▶ API Express do ValiBread (porta 3000) ──▶ Supabase
+           └─WebSocket─▶ Servidor do assistente (porta 3002) ──┘
+```
+
+O app **não acessa o Supabase diretamente** e não guarda nenhuma chave do banco. Login, permissões por perfil e regras de estoque ficam no servidor.
 
 ## Requisitos
 
-- [Node.js](https://nodejs.org/) (LTS recomendado)
-- [npm](https://www.npmjs.com/) (vem com o Node)
-- App **Expo Go** no celular ([Android](https://play.google.com/store/apps/details?id=host.exp.exponent) / [iOS](https://apps.apple.com/app/expo-go/id982107779)) ou emulador Android / simulador iOS
+- [Node.js](https://nodejs.org/) (LTS)
+- O repositório **ValiBread** rodando: API (`backend`) e assistente (`chatbot`)
+- App **Expo Go** no celular, ou um emulador Android / simulador iOS
 
 ## Como rodar
 
-Na pasta do projeto:
+### 1. Servidor (repositório ValiBread)
 
-```bash
-npm install
-npx expo start
+No arquivo `ValiBread/backend/.env`, além de `SUPABASE_URL`, `SUPABASE_KEY` e `JWT_SECRET`, inclua em `WEB_ALLOWED_ORIGINS` o endereço do assistente na rede:
+
+```env
+WEB_ALLOWED_ORIGINS=http://localhost:8080,http://127.0.0.1:8080,http://SEU_IP:3002
 ```
 
-Depois escaneie o QR code com o Expo Go (Android) ou a câmera (iOS), ou use as teclas do terminal para abrir em Android / iOS / web.
+O WebSocket do Android e do iOS envia como `Origin` o endereço do próprio servidor do assistente. Sem essa linha, o assistente recusa o app. As chamadas HTTP comuns não dependem dessa configuração.
 
-Scripts úteis:
+Depois, na raiz do ValiBread, rode `npm start`.
+
+### 2. App
+
+```bash
+cp .env.example .env   # preencha EXPO_PUBLIC_API_URL com o IP da máquina (não use localhost no celular)
+npm install
+npx expo start --clear
+```
 
 | Comando | Descrição |
 |--------|------------|
-| `npm start` | Inicia o bundler Expo (`expo start`) |
-| `npm run android` | Abre no emulador/dispositivo Android |
-| `npm run ios` | Abre no simulador iOS (macOS) |
-| `npm run web` | Abre a versão web (opcional) |
+| `npm start` | Inicia o Expo |
+| `npm run android` / `npm run ios` | Abre no emulador ou simulador |
+| `npm run build:apk` | Gera o APK (EAS) |
 
-## Stack principal
+> **Nunca** coloque `SUPABASE_KEY`, `JWT_SECRET` ou outras chaves no `.env` do app. Toda variável `EXPO_PUBLIC_*` vai para dentro do APK.
 
-- **Expo SDK 54** — compatível com Expo Go
-- **TypeScript**
-- **React Navigation** (stack + bottom tabs)
-- **styled-components** (temas claro / escuro)
-- **TanStack React Query** — dados do dashboard
-- **Axios** — cliente HTTP (estrutura pronta; dados mock no momento)
-- **react-native-chart-kit** + **react-native-svg** — gráficos
-- **@react-native-community/datetimepicker** — datas nos filtros
-- **@react-native-async-storage/async-storage** — preferência de tema
+## Perfis (mesma regra do site)
 
-## Estrutura do código (`src/`)
+| | Operador | Gerente / Administrador |
+|---|---|---|
+| Consulta de estoque (aba Estoque/Inventário) | Sim | Sim |
+| Dashboard, alertas e relatórios | — | Sim |
+| Assistente (chat) | — | Sim |
 
-```
-src/
-├── components/     # UI reutilizável (Card, Button, ChatFab, gráficos, etc.)
-├── context/        # Auth, filtros de inventário, modo de tema
-├── hooks/          # useDashboard, useCategories (React Query)
-├── navigation/     # Root stack, tabs, tipos de rotas
-├── screens/        # Login, Dashboard, Inventário, Chatbot + menu do chat
-├── services/       # api.ts (Axios) + mockData
-├── styles/         # darkTheme / lightTheme
-├── types/          # Tipos TypeScript + augmentação do styled-components
-└── utils/          # Datas, validade de produtos
-```
+O cadastro pelo app cria sempre uma conta **Operador**. O link de cadastro só aparece quando o servidor permite o cadastro público. Em produção, ele fica fechado por padrão e as contas são criadas pelo Administrador no site.
 
 ## Funcionalidades
 
-- **Login** simples (nome do usuário) e **logout**
-- **Dashboard**: filtros (fabricação, validade, categoria, lote/RFID), cartões de resumo, gráficos (visão geral, validade, movimentação), tabela de inventário, painel de relatórios (pré-visualização / exportação como placeholder)
-- **Aba Inventário**: mesma base de dados e filtros, lista com pull-to-refresh
-- **Tema claro / escuro** com persistência e botão no header
-- **FAB de chat** no canto inferior direito
-- **Chatbot**: mensagem inicial com menu numerado (1–4), chips e campo de texto; respostas stub até ligar à API (ver `src/screens/chatbotMenu.ts`)
+- **Dashboard:** pacotes ativos, aguardando expedição, validade próxima e vencidos; alertas recentes agrupados por lote; validade por faixa ("A vencer" e "Vencidos" por dias de atraso); movimentação do mês por semana real; prioridade FEFO; atualização automática a cada 60 s.
+- **Aviso diário de vencimento:** popup com os lotes que vencem em até 7 dias.
+- **Filtros:** produto, lote, etiqueta RFID, fabricação e validade.
+- **Inventário:** ordenação (validade, fabricação ou produto) e paginação.
+- **Relatórios:** tipo (entradas, saídas, transferências, perdas) e período livre; prévia, **PDF** e **Excel**.
+- **Assistente:** os mesmos menus do site, com exportação em PDF ou Excel.
+- **Tema claro / escuro.**
 
-## API e variáveis de ambiente
+## Estrutura (`src/`)
 
-Por padrão os dados vêm de **mock** em `src/services/mockData.ts`, consumidos via `src/services/api.ts`.
-
-Para apontar para uma API real no futuro, defina por exemplo:
-
-```env
-EXPO_PUBLIC_API_URL=https://sua-api.com
 ```
-
-e adapte as funções em `api.ts` (comentários no arquivo indicam o padrão sugerido).
-
-## Boas práticas do projeto
-
-- Componentes com responsabilidade única
-- Tipagem TypeScript nos modelos de inventário e no tema
-- Filtros compartilhados entre Dashboard e Inventário via contexto
+src/
+├── components/   # UI: filtros, inventário, gráficos, alertas, relatórios
+├── context/      # Auth (perfil), filtros, tema
+├── hooks/        # useDashboard, useInventory, useProdutos, useExpiryAlerts
+├── navigation/   # Abas e telas por perfil
+├── screens/      # Login, Dashboard, Inventário, Assistente
+├── services/     # config, http (API), download (PDF/Excel), api
+├── types/        # Contratos da API do ValiBread
+└── utils/        # Datas (fuso de Brasília) e validade
+```
 
 ## Licença
 
-Projeto privado (`"private": true` no `package.json`). Ajuste conforme a política da sua organização.
+Projeto privado (`"private": true` no `package.json`).

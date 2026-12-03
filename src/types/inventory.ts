@@ -1,58 +1,41 @@
-export type ValidityLevel = 'ok' | 'warning' | 'critical';
+import type { ApiAlerta, ApiGrupoValidade, ApiMovimentacaoSemana } from './api';
+
+export type ValidityLevel = 'ok' | 'warning' | 'critical' | 'expired' | 'none';
 
 export interface InventoryItem {
   id: string;
   productName: string;
   lot: string;
-  rfid?: string;
-  category: string;
+  rfid: string;
+  /** DD/MM/AAAA ou vazio */
   manufactureDate: string;
+  /** DD/MM/AAAA ou vazio */
   expiryDate: string;
-  deliveryPending: boolean;
-  quantity: number;
+  /** Dias até o vencimento (negativo = vencido, null = sem validade). */
+  daysLeft: number | null;
 }
 
+/** Filtros iguais aos do site (datas em AAAA-MM-DD). */
 export interface InventoryFilters {
-  manufactureFrom?: string;
-  manufactureTo?: string;
-  expiryFrom?: string;
-  expiryTo?: string;
-  lotOrRfid?: string;
-  /** Nome parcial do produto (mesmo filtro da API web). */
   categoria?: string;
-}
-
-export interface MovementPoint {
-  label: string;
-  inflow: number;
-  outflow: number;
-  /** Movimentações tipo PERDA no período (por semana). */
-  losses: number;
-}
-
-export interface StockOverviewPoint {
-  label: string;
-  total: number;
-}
-
-export interface ValidityBuckets {
-  within3: number;
-  within5: number;
-  within7: number;
+  lote?: string;
+  tagRfid?: string;
+  dataFabricacaoInicio?: string;
+  dataFabricacaoFim?: string;
+  dataValidadeInicio?: string;
+  dataValidadeFim?: string;
 }
 
 export interface DashboardPayload {
   items: InventoryItem[];
-  itemsForDelivery: number;
   totalItems: number;
-  criticalItems: number;
-  /** Pacotes com validade já ultrapassada (inventário filtrado). */
+  itemsForDelivery: number;
+  expiringItems: number;
   expiredItems: number;
-  /** Entradas − saídas no mês atual (mesma base do gráfico de movimentação). */
-  stockDeltaMonth: number;
-  /** Total de registros PERDA no mês atual. */
-  lossesMonthTotal: number;
-  stockOverview: StockOverviewPoint[];
-  validityBuckets: ValidityBuckets;
-  movement: MovementPoint[];
+  expiringGroups: ApiGrupoValidade[];
+  expiredGroups: ApiGrupoValidade[];
+  movement: ApiMovimentacaoSemana[];
+  recentAlerts: ApiAlerta[];
+  totalAlerts: number;
+  generatedAt: string;
 }

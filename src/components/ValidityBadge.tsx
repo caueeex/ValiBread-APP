@@ -1,47 +1,57 @@
-import styled from 'styled-components/native';
+import styled, { type DefaultTheme } from 'styled-components/native';
 import type { ValidityLevel } from '../types/inventory';
-import { validityLabel } from '../utils/validity';
+import { validityLabel, validityLevel } from '../utils/validity';
+
+function cor(theme: DefaultTheme, level: ValidityLevel): string {
+  switch (level) {
+    case 'expired':
+    case 'critical':
+      return theme.colors.danger;
+    case 'warning':
+      return theme.colors.warning;
+    case 'ok':
+      return theme.colors.success;
+    default:
+      return theme.colors.textMuted;
+  }
+}
+
+function fundo(level: ValidityLevel): string {
+  switch (level) {
+    case 'expired':
+      return 'rgba(239,68,68,0.28)';
+    case 'critical':
+      return 'rgba(239,68,68,0.16)';
+    case 'warning':
+      return 'rgba(234,179,8,0.18)';
+    case 'ok':
+      return 'rgba(34,197,94,0.16)';
+    default:
+      return 'rgba(148,163,184,0.16)';
+  }
+}
 
 const Badge = styled.View<{ $level: ValidityLevel }>`
   padding-vertical: 4px;
   padding-horizontal: 10px;
   border-radius: 999px;
-  background-color: ${({ theme, $level }) =>
-    $level === 'critical'
-      ? 'rgba(239,68,68,0.18)'
-      : $level === 'warning'
-        ? 'rgba(234,179,8,0.18)'
-        : 'rgba(34,197,94,0.18)'};
+  align-self: flex-start;
+  background-color: ${({ $level }) => fundo($level)};
   border-width: 1px;
-  border-color: ${({ theme, $level }) =>
-    $level === 'critical'
-      ? theme.colors.danger
-      : $level === 'warning'
-        ? theme.colors.warning
-        : theme.colors.success};
+  border-color: ${({ theme, $level }) => cor(theme, $level)};
 `;
 
-const Text = styled.Text<{ $level: ValidityLevel }>`
-  color: ${({ theme, $level }) =>
-    $level === 'critical'
-      ? theme.colors.danger
-      : $level === 'warning'
-        ? theme.colors.warning
-        : theme.colors.success};
+const Label = styled.Text<{ $level: ValidityLevel }>`
+  color: ${({ theme, $level }) => cor(theme, $level)};
   font-size: 12px;
   font-weight: 700;
 `;
 
-type Props = {
-  daysLeft: number;
-};
-
-export function ValidityBadge({ daysLeft }: Props) {
-  const level: ValidityLevel =
-    daysLeft <= 3 ? 'critical' : daysLeft <= 7 ? 'warning' : 'ok';
+export function ValidityBadge({ daysLeft }: { daysLeft: number | null }) {
+  const level = validityLevel(daysLeft);
   return (
     <Badge $level={level}>
-      <Text $level={level}>{validityLabel(daysLeft)}</Text>
+      <Label $level={level}>{validityLabel(daysLeft)}</Label>
     </Badge>
   );
 }

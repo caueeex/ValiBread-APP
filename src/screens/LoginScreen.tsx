@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -6,28 +6,22 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components/native';
 import { AppTextInput } from '../components/AppTextInput';
 import { Button } from '../components/Button';
 import { FadeInView } from '../components/FadeInView';
-import { SelectField } from '../components/SelectField';
 import { useAuth } from '../context/AuthContext';
-import {
-  fetchPerfisPublic,
-  formatLoginOrConnectionError,
-  registerRequest,
-  type ApiPerfil,
-} from '../services/api';
+import { fetchCadastroPublico, registerRequest } from '../services/api';
+import { ApiError, errorMessage } from '../services/http';
 
-/** Se definido (ex.: 2 = Operador), o cadastro não exibe o campo Perfil. */
-function parseRegisterPerfilIdFromEnv(): number | null {
-  const raw = process.env.EXPO_PUBLIC_REGISTER_PERFIL_ID?.trim();
-  if (!raw) return null;
-  const n = parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
+function alertaErro(contexto: 'login' | 'register', err: unknown) {
+  const semConexao = err instanceof ApiError && err.status === 0;
+  Alert.alert(
+    semConexao ? 'Sem conexão' : contexto === 'register' ? 'Não foi possível cadastrar' : 'Não foi possível entrar',
+    errorMessage(err),
+  );
 }
 
 const Screen = styled(SafeAreaView)`
@@ -83,52 +77,23 @@ export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmSenha, setConfirmSenha] = useState('');
-  const [perfis, setPerfis] = useState<ApiPerfil[]>([]);
-  const [perfilLabel, setPerfilLabel] = useState('');
-  const [perfilOpen, setPerfilOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-
-  const registerPerfilIdFixo = useMemo(() => parseRegisterPerfilIdFromEnv(), []);
-  const escolhePerfilNaTela = registerPerfilIdFixo == null;
+  /** O servidor decide se o cadastro público está aberto (fechado em produção). */
+  const [cadastroAberto, setCadastroAberto] = useState(false);
 
   useEffect(() => {
-    if (mode !== 'register' || !escolhePerfilNaTela) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const list = await fetchPerfisPublic();
-        if (cancelled) return;
-        setPerfis(list);
-        if (list.length > 0) {
-          setPerfilLabel(list[0].nome);
-        } else {
-          setPerfilLabel('');
-          Alert.alert(
-            'Cadastro indisponível',
-            'Não há perfis disponíveis no momento. Fale com o administrador do sistema.',
-          );
-        }
-      } catch (err: unknown) {
-        if (!cancelled) {
-          const { title, message } = formatLoginOrConnectionError(err, 'login');
-          Alert.alert(title, `${message}\n\nNão foi possível carregar os perfis para o cadastro.`);
-          setMode('login');
-        }
-      }
-    })();
+    fetchCadastroPublico()
+      .then((aberto) => {
+        if (!cancelled) setCadastroAberto(aberto);
+      })
+      .catch(() => {
+        if (!cancelled) setCadastroAberto(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [mode, escolhePerfilNaTela]);
-
-  const perfilOptions = useMemo(() => perfis.map((p) => p.nome), [perfis]);
-
-  const idPerfilSelecionado = useMemo(() => {
-    const found = perfis.find((p) => p.nome === perfilLabel);
-    return found?.id_perfil;
-  }, [perfilLabel, perfis]);
-
-  const idPerfilParaCadastro = registerPerfilIdFixo ?? idPerfilSelecionado;
+  }, []);
 
   const onSubmitLogin = async () => {
     if (!email.trim() || !senha) {
@@ -139,8 +104,7 @@ export function LoginScreen() {
     try {
       await login(email.trim(), senha);
     } catch (err: unknown) {
-      const { title, message } = formatLoginOrConnectionError(err, 'login');
-      Alert.alert(title, message);
+      alertaErro('login', err);
     } finally {
       setLoading(false);
     }
@@ -155,37 +119,28 @@ export function LoginScreen() {
       Alert.alert('Atenção', 'Informe e-mail e senha.');
       return;
     }
+    if (senha.length < 6) {
+      Alert.alert('Atenção', 'A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
     if (senha !== confirmSenha) {
       Alert.alert('Atenção', 'As senhas não coincidem.');
       return;
     }
-    if (idPerfilParaCadastro == null) {
-      Alert.alert(
-        'Atenção',
-        escolhePerfilNaTela
-          ? perfis.length === 0
-            ? 'Não há perfil disponível. Fale com o administrador do sistema.'
-            : 'Selecione um perfil.'
-          : 'Cadastro temporariamente indisponível. Fale com o administrador do sistema.',
-      );
-      return;
-    }
     setLoading(true);
     try {
-      await registerRequest(nome.trim(), email.trim(), senha, idPerfilParaCadastro);
+      await registerRequest(nome.trim(), email.trim(), senha);
     } catch (err: unknown) {
-      const { title, message } = formatLoginOrConnectionError(err, 'register');
-      Alert.alert(title, message);
+      alertaErro('register', err);
       setLoading(false);
       return;
     }
     try {
       await login(email.trim(), senha);
     } catch (err: unknown) {
-      const { title, message } = formatLoginOrConnectionError(err, 'login');
       Alert.alert(
         'Conta criada',
-        `Seu cadastro foi concluído, mas não foi possível entrar automaticamente.\n\n${message}`,
+        `Seu cadastro foi concluído, mas não foi possível entrar automaticamente.\n\n${errorMessage(err)}`,
         [{ text: 'OK', onPress: () => setMode('login') }],
       );
     } finally {
@@ -254,20 +209,6 @@ export function LoginScreen() {
                     onChangeText={setConfirmSenha}
                     secureTextEntry
                   />
-                  {escolhePerfilNaTela ? (
-                    perfis.length > 0 ? (
-                      <SelectField
-                        label="Perfil"
-                        value={perfilLabel}
-                        options={perfilOptions}
-                        onChange={setPerfilLabel}
-                        open={perfilOpen}
-                        onOpenChange={setPerfilOpen}
-                      />
-                    ) : (
-                      <View style={{ minHeight: 8 }} />
-                    )
-                  ) : null}
                 </>
               ) : null}
               {loading ? (
@@ -277,11 +218,17 @@ export function LoginScreen() {
               ) : (
                 <Button title="Cadastrar" onPress={onSubmitRegister} />
               )}
-              <LinkButton onPress={toggleMode} disabled={loading}>
-                <LinkLabel>
-                  {mode === 'login' ? 'Não tem conta? Cadastre-se' : 'Já tenho conta — entrar'}
-                </LinkLabel>
-              </LinkButton>
+              {cadastroAberto || mode === 'register' ? (
+                <LinkButton onPress={toggleMode} disabled={loading}>
+                  <LinkLabel>
+                    {mode === 'login' ? 'Não tem conta? Cadastre-se' : 'Já tenho conta — entrar'}
+                  </LinkLabel>
+                </LinkButton>
+              ) : (
+                <Sub style={{ marginTop: 0, marginBottom: 0, fontSize: 13 }}>
+                  Não tem conta? Solicite ao Administrador.
+                </Sub>
+              )}
             </Card>
           </FadeInView>
         </ScrollView>

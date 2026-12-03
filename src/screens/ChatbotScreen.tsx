@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,30 +12,14 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { io, type Socket } from 'socket.io-client';
 import styled, { useTheme } from 'styled-components/native';
 import { Button } from '../components/Button';
-import { useAuth } from '../context/AuthContext';
-import {
-  type ChatProduto,
-  fetchChatMovimentacaoMes,
-  fetchChatMovimentacaoMesProduto,
-  fetchChatMovimentacaoMesTipo,
-  fetchChatPerdasMes,
-  fetchChatProdutos,
-  fetchChatQuantidade,
-  fetchChatRisco,
-} from '../services/api';
-import {
-  exportMovimentacaoExcelToShareSheet,
-  type ExcelExportChatContext,
-} from '../services/exportMovimentacaoExcel';
-import {
-  buildExportFooter,
-  buildMainMenuPrompt,
-  buildMovSubmenuText,
-  buildProductPickerText,
-  buildWelcomeMessage,
-} from './chatbotMenu';
+import { getStoredToken } from '../services/authStorage';
+import { CHATBOT_URL } from '../services/config';
+import { downloadAndShare, MIME_PDF, MIME_XLSX } from '../services/download';
+import { errorMessage } from '../services/http';
+import type { BotDocumento, BotOption, BotResponse } from '../types/api';
 
 const Container = styled(SafeAreaView)`
   flex: 1;
@@ -57,19 +40,18 @@ const Title = styled.Text`
   font-weight: 800;
 `;
 
-const Scroll = styled(ScrollView)`
-  flex: 1;
-  padding-horizontal: ${({ theme }) => theme.spacing(4)}px;
+const Status = styled.Text`
+  color: ${({ theme }) => theme.colors.textMuted};
+  font-size: 12px;
+  margin-top: 2px;
 `;
 
-const Bubble = styled.View<{ $assistant: boolean }>`
+const Bubble = styled.View<{ $bot: boolean }>`
   max-width: 92%;
-  align-self: ${({ $assistant }) => ($assistant ? 'flex-start' : 'flex-end')};
-  background-color: ${({ theme, $assistant }) =>
-    $assistant ? theme.colors.surfaceElevated : theme.colors.primaryMuted};
+  align-self: ${({ $bot }) => ($bot ? 'flex-start' : 'flex-end')};
+  background-color: ${({ theme, $bot }) => ($bot ? theme.colors.surfaceElevated : theme.colors.primaryMuted)};
   border-width: 1px;
-  border-color: ${({ theme, $assistant }) =>
-    $assistant ? theme.colors.border : theme.colors.primary};
+  border-color: ${({ theme, $bot }) => ($bot ? theme.colors.border : theme.colors.primary)};
   border-radius: ${({ theme }) => theme.radii.lg}px;
   padding: ${({ theme }) => theme.spacing(3)}px;
   margin-bottom: ${({ theme }) => theme.spacing(3)}px;
@@ -81,7 +63,7 @@ const BubbleText = styled.Text`
   line-height: 22px;
 `;
 
-const ChipsRow = styled.View`
+const Chips = styled.View`
   flex-direction: row;
   flex-wrap: wrap;
   gap: ${({ theme }) => theme.spacing(2)}px;
@@ -97,718 +79,289 @@ const Chip = styled.Pressable`
   border-color: ${({ theme }) => theme.colors.border};
 `;
 
-const ChipInner = styled.View`
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-`;
-
 const ChipLabel = styled.Text`
   color: ${({ theme }) => theme.colors.primary};
   font-size: 14px;
   font-weight: 700;
 `;
 
-const LoadingRow = styled.View`
-  flex-direction: row;
-  align-items: center;
-  gap: ${({ theme }) => theme.spacing(2)}px;
-  margin-bottom: ${({ theme }) => theme.spacing(3)}px;
-`;
-
-const LoadingText = styled.Text`
-  color: ${({ theme }) => theme.colors.textMuted};
-  font-size: 14px;
-`;
-
 const Footer = styled.View`
   padding: ${({ theme }) => theme.spacing(3)}px;
-  padding-bottom: ${({ theme }) => theme.spacing(2)}px;
   border-top-width: 1px;
   border-top-color: ${({ theme }) => theme.colors.border};
   background-color: ${({ theme }) => theme.colors.surface};
-`;
-
-const InputRow = styled.View`
-  flex-direction: row;
-  align-items: center;
-  gap: ${({ theme }) => theme.spacing(2)}px;
 `;
 
 const Field = styled(TextInput)`
   flex: 1;
   min-height: 44px;
-  max-height: 100px;
   border-width: 1px;
   border-color: ${({ theme }) => theme.colors.border};
   background-color: ${({ theme }) => theme.colors.background};
   color: ${({ theme }) => theme.colors.text};
   border-radius: ${({ theme }) => theme.radii.md}px;
   padding-horizontal: ${({ theme }) => theme.spacing(3)}px;
-  padding-vertical: 10px;
   font-size: 15px;
 `;
 
-const PickerSection = styled.View`
-  border-top-width: 1px;
-  border-top-color: ${({ theme }) => theme.colors.border};
-  background-color: ${({ theme }) => theme.colors.background};
-  padding-horizontal: ${({ theme }) => theme.spacing(4)}px;
-  padding-top: ${({ theme }) => theme.spacing(2)}px;
-  padding-bottom: ${({ theme }) => theme.spacing(2)}px;
-`;
-
-const PickerTitle = styled.Text`
-  color: ${({ theme }) => theme.colors.text};
-  font-size: 14px;
-  font-weight: 700;
-  margin-bottom: ${({ theme }) => theme.spacing(2)}px;
-`;
-
-const ProductSearchField = styled(TextInput)`
-  min-height: 42px;
-  border-width: 1px;
-  border-color: ${({ theme }) => theme.colors.border};
-  background-color: ${({ theme }) => theme.colors.surface};
-  color: ${({ theme }) => theme.colors.text};
-  border-radius: ${({ theme }) => theme.radii.md}px;
-  padding-horizontal: ${({ theme }) => theme.spacing(3)}px;
-  padding-vertical: 10px;
-  font-size: 15px;
-  margin-bottom: ${({ theme }) => theme.spacing(1)}px;
-`;
-
-const PickerMeta = styled.Text`
-  color: ${({ theme }) => theme.colors.textMuted};
-  font-size: 12px;
-  margin-bottom: ${({ theme }) => theme.spacing(2)}px;
-`;
-
-const ProductRow = styled.View`
-  flex-direction: row;
-  align-items: center;
-  padding-vertical: 11px;
-  padding-horizontal: ${({ theme }) => theme.spacing(2)}px;
-  border-bottom-width: 1px;
-  border-bottom-color: ${({ theme }) => theme.colors.border};
-  gap: 10px;
-`;
-
-const ProductRowNum = styled.Text`
-  color: ${({ theme }) => theme.colors.primary};
-  font-size: 14px;
-  font-weight: 800;
-  min-width: 28px;
-`;
-
-const ProductRowName = styled.Text`
-  flex: 1;
-  color: ${({ theme }) => theme.colors.text};
-  font-size: 15px;
-`;
-
-const BodyWrap = styled.View`
-  flex: 1;
-`;
-
-type ChatRole = 'assistant' | 'user';
-
-type ChatMessage = {
+type Message = {
   id: string;
-  role: ChatRole;
+  sender: 'bot' | 'user';
   text: string;
+  options?: BotOption[];
+  exportacao?: BotDocumento;
 };
 
-type Phase =
-  | 'main'
-  | 'pick_prod_quantidade'
-  | 'pick_prod_mov'
-  | 'mov_actions'
-  | 'post_reply';
+type ChatStatus = 'connecting' | 'ready' | 'waiting' | 'offline' | 'denied';
+type ErrorCode = 'sessao_invalida' | 'sem_permissao' | 'temporariamente_indisponivel';
 
-type MovTipo = 'ENTRADA' | 'SAÍDA';
+/** Mesmas mensagens do site. */
+const ERROS: Record<ErrorCode, string> = {
+  sessao_invalida: 'Sua sessão não permite abrir o assistente. Entre novamente para continuar.',
+  sem_permissao: 'Apenas administradores e gerentes podem usar o assistente.',
+  temporariamente_indisponivel: 'O assistente está temporariamente indisponível. Tente novamente.',
+};
 
-const nid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const STATUS: Record<ChatStatus, string> = {
+  connecting: 'Conectando…',
+  ready: 'Online',
+  waiting: 'Respondendo…',
+  offline: 'Desconectado',
+  denied: 'Acesso não permitido',
+};
+
+const RESPOSTA_TIMEOUT_MS = 30_000;
+/** O servidor só aceita números de até 6 dígitos ou "*". */
+const COMANDO_VALIDO = /^(\d{1,6}|\*)$/;
+
+let seq = 0;
+const nid = () => `${Date.now()}-${++seq}`;
+
+const mimeDoArquivo = (nome: string) => (nome.toLowerCase().endsWith('.pdf') ? MIME_PDF : MIME_XLSX);
 
 export function ChatbotScreen() {
   const navigation = useNavigation();
   const theme = useTheme();
-  const { user } = useAuth();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const socketRef = useRef<Socket | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [status, setStatus] = useState<ChatStatus>('connecting');
+  const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState('');
-  const [loadingInsight, setLoadingInsight] = useState(false);
-  const [exportingExcel, setExportingExcel] = useState(false);
-  /** Escopo do próximo Excel (última resposta do chat com produto/tipo). */
-  const [excelExportContext, setExcelExportContext] = useState<ExcelExportChatContext | null>(null);
-
-  const [phase, setPhase] = useState<Phase>('main');
-  const [produtos, setProdutos] = useState<ChatProduto[]>([]);
-  const [productFilter, setProductFilter] = useState('');
-  const [movTipo, setMovTipo] = useState<MovTipo>('ENTRADA');
-
-  const initialWelcome = useMemo(
-    () => buildWelcomeMessage(user?.name ?? ''),
-    [user?.name],
-  );
-
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    { id: 'welcome', role: 'assistant', text: initialWelcome },
-  ]);
+  const [attempt, setAttempt] = useState(0);
+  const [baixando, setBaixando] = useState<number | null>(null);
 
   useEffect(() => {
-    setMessages((prev) => {
-      if (prev.length !== 1 || prev[0].id !== 'welcome') return prev;
-      return [{ ...prev[0], text: initialWelcome }];
-    });
-  }, [initialWelcome]);
+    let ativo = true;
+    let socket: Socket | null = null;
+    const limparEspera = () => clearTimeout(timeoutRef.current);
+    const falhar = (mensagem: string, proximo: ChatStatus) => {
+      limparEspera();
+      setNotice(mensagem);
+      setStatus(proximo);
+    };
 
-  useEffect(() => {
-    if (phase !== 'pick_prod_quantidade' && phase !== 'pick_prod_mov') {
-      setProductFilter('');
-    }
-  }, [phase]);
+    (async () => {
+      setStatus('connecting');
+      setNotice('');
+      const token = await getStoredToken();
+      if (!ativo) return;
+      if (!token) return falhar(ERROS.sessao_invalida, 'denied');
+      if (!CHATBOT_URL) return falhar('O endereço do assistente não está configurado no app.', 'offline');
 
-  const produtosFiltradosComNumero = useMemo(() => {
-    const q = productFilter.trim().toLowerCase();
-    const base = produtos.map((p, i) => ({ p, menuNum: i + 2 }));
-    if (!q) return base;
-    return base.filter(({ p }) => p.nome.toLowerCase().includes(q));
-  }, [produtos, productFilter]);
+      socket = io(CHATBOT_URL, {
+        auth: { token },
+        transports: ['websocket'],
+        reconnection: false,
+        timeout: 8_000,
+        // No Android/iOS o WebSocket envia Origin = endereço do próprio servidor do assistente.
+        // Esse endereço precisa estar em WEB_ALLOWED_ORIGINS no servidor do chatbot.
+        extraHeaders: { origin: CHATBOT_URL },
+      });
+      socketRef.current = socket;
 
-  const pushUser = useCallback((text: string) => {
-    setMessages((prev) => [...prev, { id: `u-${nid()}`, role: 'user', text }]);
-  }, []);
-
-  const pushAssistant = useCallback((text: string) => {
-    setMessages((prev) => [...prev, { id: `a-${nid()}`, role: 'assistant', text }]);
-  }, []);
-
-  const runExportExcel = useCallback(async () => {
-    setExportingExcel(true);
-    try {
-      await exportMovimentacaoExcelToShareSheet(excelExportContext);
-    } catch (e) {
-      const msg =
-        e instanceof Error ? e.message : 'Não foi possível gerar o CSV. Tente de novo.';
-      Alert.alert('Exportar planilha', msg);
-    } finally {
-      setExportingExcel(false);
-    }
-  }, [excelExportContext]);
-
-  const goMainMenu = useCallback(() => {
-    setExcelExportContext(null);
-    setPhase('main');
-    pushAssistant(buildMainMenuPrompt());
-  }, [pushAssistant]);
-
-  const loadProdutosAndShowPicker = useCallback(
-    async (mode: 'quantidade' | MovTipo) => {
-      setLoadingInsight(true);
-      try {
-        const { produtos: list } = await fetchChatProdutos();
-        setProdutos(list);
-        if (mode === 'quantidade') {
-          setPhase('pick_prod_quantidade');
-          // Exportar daqui gera inventário (não movimentações vazias).
-          setExcelExportContext({ escopo: 'estoque' });
-        } else {
-          setMovTipo(mode);
-          setPhase('pick_prod_mov');
-          setExcelExportContext({ tipo: mode, escopo: 'movimentacao' });
-        }
-        pushAssistant(buildProductPickerText(list));
-      } catch {
-        setExcelExportContext(null);
-        pushAssistant('Não foi possível carregar a lista de produtos. Tente de novo.');
-      } finally {
-        setLoadingInsight(false);
-      }
-    },
-    [pushAssistant],
-  );
-
-  /** Resolve índice numérico na lista de produtos (1=Geral, 2+=produto). */
-  const resolveQuantidadeChoice = useCallback(
-    async (num: number) => {
-      setLoadingInsight(true);
-      try {
-        if (num === 1) {
-          const { texto } = await fetchChatQuantidade();
-          pushAssistant(`${texto}\n\n${buildExportFooter()}`);
-          // Quantidade → exporta inventário (pacotes), não movimentações do mês.
-          setExcelExportContext({ escopo: 'estoque' });
-        } else {
-          const p = produtos[num - 2];
-          if (!p) {
-            pushAssistant('Opção de produto inválida.');
-            return;
-          }
-          const { texto } = await fetchChatQuantidade(p.id_produto);
-          pushAssistant(`${texto}\n\n${buildExportFooter()}`);
-          setExcelExportContext({ idProduto: p.id_produto, escopo: 'estoque' });
-        }
-        setPhase('post_reply');
-      } catch {
-        pushAssistant('Não foi possível obter a quantidade. Verifique a conexão.');
-        setExcelExportContext(null);
-        setPhase('post_reply');
-      } finally {
-        setLoadingInsight(false);
-      }
-    },
-    [produtos, pushAssistant],
-  );
-
-  const resolveMovProdChoice = useCallback(
-    async (num: number) => {
-      setLoadingInsight(true);
-      try {
-        if (num === 1) {
-          const { texto } = await fetchChatMovimentacaoMesTipo(movTipo);
-          pushAssistant(texto);
-          setExcelExportContext({ tipo: movTipo, escopo: 'movimentacao' });
-        } else {
-          const p = produtos[num - 2];
-          if (!p) {
-            pushAssistant('Opção de produto inválida.');
-            setExcelExportContext(null);
-            setPhase('post_reply');
-            return;
-          }
-          const { texto } = await fetchChatMovimentacaoMesProduto(movTipo, p.id_produto);
-          pushAssistant(texto);
-          setExcelExportContext({ idProduto: p.id_produto, tipo: movTipo, escopo: 'movimentacao' });
-        }
-        setPhase('post_reply');
-      } catch {
-        pushAssistant('Não foi possível consultar movimentações por produto.');
-        setExcelExportContext(null);
-        setPhase('post_reply');
-      } finally {
-        setLoadingInsight(false);
-      }
-    },
-    [movTipo, produtos, pushAssistant],
-  );
-
-  const selectProductFromList = useCallback(
-    (menuNum: number) => {
-      if (loadingInsight || exportingExcel) return;
-      const nome = produtos[menuNum - 2]?.nome ?? '';
-      pushUser(`${menuNum} · ${nome}`);
-      if (phase === 'pick_prod_quantidade') void resolveQuantidadeChoice(menuNum);
-      else if (phase === 'pick_prod_mov') void resolveMovProdChoice(menuNum);
-    },
-    [
-      loadingInsight,
-      exportingExcel,
-      produtos,
-      phase,
-      pushUser,
-      resolveQuantidadeChoice,
-      resolveMovProdChoice,
-    ],
-  );
-
-  const handleMainDigit = useCallback(
-    async (digit: string) => {
-      if (digit === '1') {
-        pushUser('1 — Quantidade');
-        await loadProdutosAndShowPicker('quantidade');
-        return;
-      }
-      if (digit === '2') {
-        pushUser('2 — Produtos em Risco');
-        setExcelExportContext(null);
-        setLoadingInsight(true);
-        try {
-          const { texto } = await fetchChatRisco();
-          pushAssistant(texto);
-          setPhase('post_reply');
-        } catch {
-          pushAssistant('Não foi possível consultar produtos em risco.');
-          setPhase('post_reply');
-        } finally {
-          setLoadingInsight(false);
-        }
-        return;
-      }
-      if (digit === '3') {
-        pushUser('3 — Entradas e Saídas');
-        setExcelExportContext(null);
-        setLoadingInsight(true);
-        try {
-          const { texto } = await fetchChatMovimentacaoMes();
-          pushAssistant(`${texto}\n\n${buildMovSubmenuText()}`);
-          setPhase('mov_actions');
-        } catch {
-          pushAssistant('Não foi possível consultar entradas e saídas.');
-        } finally {
-          setLoadingInsight(false);
-        }
-        return;
-      }
-      if (digit === '4') {
-        pushUser('4 — Perdas / vencidos');
-        setLoadingInsight(true);
-        try {
-          const { texto } = await fetchChatPerdasMes();
-          setExcelExportContext(null);
-          pushAssistant(`${texto}\n\n${buildExportFooter()}`);
-          setPhase('post_reply');
-        } catch {
-          setExcelExportContext(null);
-          pushAssistant('Não foi possível consultar perdas.');
-          setPhase('post_reply');
-        } finally {
-          setLoadingInsight(false);
-        }
-      }
-    },
-    [pushUser, pushAssistant, loadProdutosAndShowPicker],
-  );
-
-  const handleMovActions = useCallback(
-    async (raw: string) => {
-      const t = raw.trim();
-      if (t === '0') {
-        pushUser('Voltar');
-        goMainMenu();
-        return;
-      }
-      if (t === '*' || t.startsWith('*')) {
-        pushUser('Exportar planilha');
-        await runExportExcel();
-        return;
-      }
-      if (t === '1') {
-        pushUser('1 — Entradas por produto');
-        await loadProdutosAndShowPicker('ENTRADA');
-        return;
-      }
-      if (t === '2') {
-        pushUser('2 — Saídas por produto');
-        await loadProdutosAndShowPicker('SAÍDA');
-        return;
-      }
-      Alert.alert('Opção inválida', 'Use 0, *, 1 ou 2.');
-    },
-    [pushUser, goMainMenu, loadProdutosAndShowPicker, runExportExcel],
-  );
-
-  const handleProductMenuInput = useCallback(
-    async (raw: string, mode: 'quantidade' | 'mov') => {
-      const t = raw.trim();
-      if (t === '0') {
-        pushUser('Voltar');
-        setProdutos([]);
-        goMainMenu();
-        return;
-      }
-      if (t === '*' || t.startsWith('*')) {
-        pushUser('Exportar planilha');
-        await runExportExcel();
-        return;
-      }
-      const num = parseInt(t.replace(/^[^0-9]*/, '').slice(0, 2), 10);
-      if (Number.isNaN(num) || num < 1) {
-        Alert.alert('Opção inválida', 'Digite um número do menu, 0 ou * para exportar.');
-        return;
-      }
-      const max = 1 + produtos.length;
-      if (num > max) {
-        Alert.alert('Opção inválida', `Escolha entre 1 e ${max}.`);
-        return;
-      }
-      if (mode === 'quantidade') {
-        pushUser(`${num} — opção`);
-        await resolveQuantidadeChoice(num);
-        return;
-      }
-      pushUser(`${num} — opção`);
-      await resolveMovProdChoice(num);
-    },
-    [produtos.length, pushUser, goMainMenu, resolveQuantidadeChoice, resolveMovProdChoice, runExportExcel],
-  );
-
-  const handlePostReply = useCallback(
-    (raw: string) => {
-      const t = raw.trim();
-      if (t === '0') {
-        pushUser('Voltar');
-        goMainMenu();
-        return;
-      }
-      if (t === '*' || t.startsWith('*')) {
-        pushUser('Exportar planilha');
-        void runExportExcel();
-        return;
-      }
-      Alert.alert('Opção inválida', 'Use 0 para voltar ao menu ou * para exportar planilha.');
-    },
-    [pushUser, goMainMenu, runExportExcel],
-  );
-
-  const onChip = useCallback(
-    (key: string) => {
-      if (loadingInsight || exportingExcel) return;
-      void (async () => {
-        if (phase === 'main') {
-          await handleMainDigit(key);
-          return;
-        }
-        if (phase === 'mov_actions') {
-          await handleMovActions(key);
-          return;
-        }
-        if (phase === 'pick_prod_quantidade') {
-          await handleProductMenuInput(key, 'quantidade');
-          return;
-        }
-        if (phase === 'pick_prod_mov') {
-          await handleProductMenuInput(key, 'mov');
-          return;
-        }
-        if (phase === 'post_reply') {
-          handlePostReply(key);
-        }
-      })();
-    },
-    [
-      loadingInsight,
-      exportingExcel,
-      phase,
-      handleMainDigit,
-      handleMovActions,
-      handleProductMenuInput,
-      handlePostReply,
-    ],
-  );
-
-  const onSend = useCallback(() => {
-    const raw = draft.trim();
-    if (!raw || loadingInsight || exportingExcel) return;
-    setDraft('');
-    void (async () => {
-      if (phase === 'main') {
-        const d = raw.replace(/^[^0-9]*/, '').slice(0, 1);
-        if (['1', '2', '3', '4'].includes(d)) {
-          await handleMainDigit(d);
-          return;
-        }
-      }
-      if (phase === 'mov_actions') {
-        await handleMovActions(raw);
-        return;
-      }
-      if (phase === 'pick_prod_quantidade') {
-        await handleProductMenuInput(raw, 'quantidade');
-        return;
-      }
-      if (phase === 'pick_prod_mov') {
-        await handleProductMenuInput(raw, 'mov');
-        return;
-      }
-      if (phase === 'post_reply') {
-        handlePostReply(raw);
-        return;
-      }
-      Alert.alert('Comando inválido', 'Siga os números exibidos acima ou use os botões.');
+      socket.on('connect', () => setStatus('ready'));
+      socket.on('bot_message', (r: BotResponse) => {
+        limparEspera();
+        setMessages((prev) => [
+          ...prev,
+          { id: nid(), sender: 'bot', text: r.message, options: r.options, exportacao: r.exportacao },
+        ]);
+        setStatus('ready');
+      });
+      socket.on('connect_error', (err: Error & { data?: { codigo?: ErrorCode } }) => {
+        const codigo = err.data?.codigo;
+        if (codigo === 'sessao_invalida' || codigo === 'sem_permissao') falhar(ERROS[codigo], 'denied');
+        else falhar('Não foi possível conectar ao assistente. Verifique a conexão e tente novamente.', 'offline');
+      });
+      socket.on('bot_error', ({ codigo }: { codigo?: ErrorCode }) => {
+        const msg = codigo ? ERROS[codigo] : ERROS.temporariamente_indisponivel;
+        falhar(msg, codigo === 'temporariamente_indisponivel' ? 'ready' : 'denied');
+      });
+      socket.on('disconnect', () => {
+        setStatus((s) => (s === 'denied' ? s : 'offline'));
+        setNotice((n) => n || 'A conexão com o assistente foi encerrada.');
+      });
     })();
-  }, [draft, loadingInsight, exportingExcel, phase, handleMainDigit, handleMovActions, handleProductMenuInput, handlePostReply]);
+
+    return () => {
+      ativo = false;
+      limparEspera();
+      socket?.removeAllListeners();
+      socket?.disconnect();
+      socketRef.current = null;
+    };
+  }, [attempt]);
 
   useEffect(() => {
-    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
     return () => clearTimeout(t);
-  }, [messages, loadingInsight, exportingExcel]);
+  }, [messages, status]);
 
-  const chips = useMemo(() => {
-    if (phase === 'main') {
-      return [
-        { key: '1', label: '1 · Quantidade' },
-        { key: '2', label: '2 · Produtos em Risco' },
-        { key: '3', label: '3 · Entradas e Saídas' },
-        { key: '4', label: '4 · Perdas / vencidos' },
-      ];
-    }
-    if (phase === 'mov_actions') {
-      return [
-        { key: '*', label: 'Exportar planilha' },
-        { key: '0', label: 'Voltar' },
-        { key: '1', label: '1 · Entradas por produto' },
-        { key: '2', label: '2 · Saídas por produto' },
-      ];
-    }
-    if (phase === 'pick_prod_quantidade' || phase === 'pick_prod_mov') {
-      return [
-        { key: '*', label: 'Exportar planilha' },
-        { key: '0', label: 'Voltar' },
-        { key: '1', label: '1 · Geral' },
-      ];
-    }
-    if (phase === 'post_reply') {
-      return [
-        { key: '*', label: 'Exportar planilha' },
-        { key: '0', label: 'Voltar' },
-      ];
-    }
-    return [];
-  }, [phase]);
+  const enviar = useCallback(
+    (comando: string, rotulo?: string) => {
+      const texto = comando.trim();
+      const socket = socketRef.current;
+      if (!texto || status !== 'ready' || !socket?.connected) return;
+      if (!COMANDO_VALIDO.test(texto)) {
+        setNotice('Digite o número de uma opção ou toque em um botão.');
+        return;
+      }
+      setNotice('');
+      setDraft('');
+      setMessages((prev) => [...prev, { id: nid(), sender: 'user', text: rotulo ?? texto }]);
+      setStatus('waiting');
+      timeoutRef.current = setTimeout(() => {
+        setNotice('O assistente demorou para responder. Tente novamente.');
+        setStatus('ready');
+      }, RESPOSTA_TIMEOUT_MS);
+      socket.emit('user_input', texto);
+    },
+    [status],
+  );
 
-  const placeholder =
-    phase === 'main'
-      ? '1–4 (menu)…'
-      : phase === 'pick_prod_quantidade' || phase === 'pick_prod_mov'
-        ? 'Número do produto, 0 ou *…'
-        : 'Número, 0 ou * (planilha)…';
+  const baixar = async (doc: BotDocumento) => {
+    setBaixando(doc.id_export);
+    try {
+      await downloadAndShare(
+        `/api/chatbot/exports/${doc.id_export}/download`,
+        undefined,
+        doc.nome_arquivo,
+        mimeDoArquivo(doc.nome_arquivo),
+      );
+    } catch (e) {
+      Alert.alert('Relatório', errorMessage(e, 'Não foi possível baixar o relatório.'));
+    } finally {
+      setBaixando(null);
+    }
+  };
 
-  const showProductPicker =
-    (phase === 'pick_prod_quantidade' || phase === 'pick_prod_mov') && produtos.length > 0;
+  const ultimoBot = [...messages].reverse().find((m) => m.sender === 'bot');
+  const podeEnviar = status === 'ready';
 
   return (
-    <Container edges={['top', 'bottom', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={8}
-      >
+    <Container edges={['top', 'left', 'right', 'bottom']}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Header>
-          <Title>Assistente</Title>
-          <Ionicons
-            name="close"
-            size={28}
-            color={theme.colors.text}
+          <View>
+            <Title>Assistente de Estoque</Title>
+            <Status accessibilityLiveRegion="polite">{STATUS[status]}</Status>
+          </View>
+          <Pressable
             onPress={() => navigation.goBack()}
             accessibilityRole="button"
-            accessibilityLabel="Fechar"
-          />
+            accessibilityLabel="Fechar assistente"
+            hitSlop={10}
+          >
+            <Ionicons name="close" size={26} color={theme.colors.text} />
+          </Pressable>
         </Header>
 
-        <BodyWrap>
-          <Scroll
-            ref={scrollRef}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingBottom: theme.spacing(4) }}
-            keyboardShouldPersistTaps="handled"
-            nestedScrollEnabled
-          >
-            {messages.map((m) => (
-              <Bubble key={m.id} $assistant={m.role === 'assistant'}>
-                <BubbleText>{m.text}</BubbleText>
-              </Bubble>
-            ))}
-            {loadingInsight || exportingExcel ? (
-              <LoadingRow accessibilityLiveRegion="polite">
-                <ActivityIndicator color={theme.colors.primary} />
-                <LoadingText>
-                  {exportingExcel ? 'Gerando planilha…' : 'Consultando dados do sistema…'}
-                </LoadingText>
-              </LoadingRow>
-            ) : null}
-            <ChipsRow>
-              {chips.map((c) => (
+        <ScrollView ref={scrollRef} style={{ flex: 1, paddingHorizontal: 16 }} keyboardShouldPersistTaps="handled">
+          {messages.map((m) => (
+            <Bubble key={m.id} $bot={m.sender === 'bot'}>
+              <BubbleText selectable>{m.text}</BubbleText>
+              {m.exportacao ? (
+                <View style={{ marginTop: 10 }}>
+                  <Button
+                    title={`Baixar ${m.exportacao.nome_arquivo.toLowerCase().endsWith('.pdf') ? 'PDF' : 'Excel'}`}
+                    variant="secondary"
+                    loading={baixando === m.exportacao.id_export}
+                    disabled={baixando !== null}
+                    onPress={() => baixar(m.exportacao!)}
+                    icon={<Ionicons name="download-outline" size={18} color={theme.colors.primary} />}
+                  />
+                </View>
+              ) : null}
+            </Bubble>
+          ))}
+
+          {ultimoBot?.options?.length && podeEnviar ? (
+            <Chips>
+              {ultimoBot.options.map((o) => (
                 <Chip
-                  key={`${phase}-${c.key}`}
-                  disabled={loadingInsight || exportingExcel}
-                  onPress={() => onChip(c.key)}
+                  key={o.key}
+                  onPress={() => enviar(o.key, o.label)}
                   accessibilityRole="button"
-                  accessibilityLabel={
-                    c.key === '*' ? 'Exportar planilha CSV' : c.label
-                  }
+                  accessibilityLabel={`${o.key}: ${o.label}`}
                 >
-                  <ChipInner>
-                    {c.key === '*' ? (
-                      <Ionicons
-                        name="document-text-outline"
-                        size={19}
-                        color={theme.colors.primary}
-                      />
-                    ) : null}
-                    <ChipLabel numberOfLines={2}>{c.label}</ChipLabel>
-                  </ChipInner>
+                  <ChipLabel>
+                    {o.key === '*' || o.key === '0' ? o.label : `${o.key}. ${o.label}`}
+                  </ChipLabel>
                 </Chip>
               ))}
-            </ChipsRow>
-          </Scroll>
-
-          {showProductPicker ? (
-            <PickerSection>
-              <PickerTitle>Buscar produto</PickerTitle>
-              <ProductSearchField
-                value={productFilter}
-                onChangeText={setProductFilter}
-                placeholder="Digite parte do nome…"
-                placeholderTextColor={theme.colors.textMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-                editable={!loadingInsight && !exportingExcel}
-              />
-              <PickerMeta>
-                {produtosFiltradosComNumero.length === produtos.length
-                  ? `${produtos.length} produto${produtos.length === 1 ? '' : 's'} — toque para escolher`
-                  : `${produtosFiltradosComNumero.length} encontrado(s) · ${produtos.length} no catálogo`}
-              </PickerMeta>
-              <FlatList
-                data={produtosFiltradosComNumero}
-                keyExtractor={(item) => String(item.p.id_produto)}
-                keyboardShouldPersistTaps="handled"
-                style={{ maxHeight: 240 }}
-                nestedScrollEnabled
-                scrollIndicatorInsets={{ right: 1 }}
-                renderItem={({ item }) => (
-                  <Pressable
-                    onPress={() => selectProductFromList(item.menuNum)}
-                    disabled={loadingInsight || exportingExcel}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Opção ${item.menuNum}, ${item.p.nome}`}
-                  >
-                    {({ pressed }) => (
-                      <ProductRow style={{ opacity: pressed ? 0.75 : 1 }}>
-                        <ProductRowNum>{item.menuNum}</ProductRowNum>
-                        <ProductRowName numberOfLines={3}>{item.p.nome}</ProductRowName>
-                        <Ionicons
-                          name="chevron-forward-outline"
-                          size={18}
-                          color={theme.colors.textMuted}
-                        />
-                      </ProductRow>
-                    )}
-                  </Pressable>
-                )}
-                ListEmptyComponent={
-                  productFilter.trim().length > 0 ? (
-                    <PickerMeta style={{ textAlign: 'center', paddingVertical: 12 }}>
-                      Nenhum produto encontrado para essa busca.
-                    </PickerMeta>
-                  ) : null
-                }
-              />
-            </PickerSection>
+            </Chips>
           ) : null}
-        </BodyWrap>
+
+          {status === 'connecting' || status === 'waiting' ? (
+            <ActivityIndicator style={{ marginVertical: 12 }} color={theme.colors.primary} />
+          ) : null}
+
+          {notice ? (
+            <View style={{ marginBottom: 16, gap: 10 }}>
+              <BubbleText accessibilityRole="alert" style={{ color: theme.colors.danger, fontSize: 14 }}>
+                {notice}
+              </BubbleText>
+              {status === 'offline' ? (
+                <Button title="Tentar novamente" variant="secondary" onPress={() => setAttempt((a) => a + 1)} />
+              ) : null}
+            </View>
+          ) : null}
+        </ScrollView>
 
         <Footer>
-          <InputRow>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Field
               value={draft}
               onChangeText={setDraft}
-              placeholder={placeholder}
+              placeholder="Número da opção ou *"
               placeholderTextColor={theme.colors.textMuted}
-              multiline
+              keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
+              maxLength={6}
+              editable={podeEnviar}
               returnKeyType="send"
-              blurOnSubmit={false}
-              onSubmitEditing={onSend}
+              onSubmitEditing={() => enviar(draft)}
+              accessibilityLabel="Código da opção"
             />
-            <Button title="Enviar" onPress={onSend} disabled={loadingInsight || exportingExcel} />
-          </InputRow>
-          <View style={{ height: 8 }} />
-          <Button
-            title="Fechar conversa"
-            variant="secondary"
-            onPress={() => navigation.goBack()}
-          />
+            <Pressable
+              onPress={() => enviar(draft)}
+              disabled={!podeEnviar || !draft.trim()}
+              accessibilityRole="button"
+              accessibilityLabel="Enviar"
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: theme.colors.primary,
+                opacity: !podeEnviar || !draft.trim() ? 0.5 : 1,
+              }}
+            >
+              <Ionicons name="send" size={20} color={theme.colors.fabIcon} />
+            </Pressable>
+          </View>
         </Footer>
       </KeyboardAvoidingView>
     </Container>

@@ -30,7 +30,7 @@ type Props = {
   onPressIn?: () => void;
 } & Pick<
   TextInputProps,
-  'secureTextEntry' | 'autoCapitalize' | 'autoCorrect' | 'keyboardType'
+  'secureTextEntry' | 'autoCapitalize' | 'autoCorrect' | 'keyboardType' | 'maxLength'
 >;
 
 export function AppTextInput({

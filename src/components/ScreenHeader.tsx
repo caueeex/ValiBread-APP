@@ -62,7 +62,9 @@ export function ScreenHeader() {
     <Row style={{ paddingTop: topPad }}>
       <Left>
         <Brand>3IRMÃOS</Brand>
-        <User>{user?.name ?? '—'}</User>
+        <User>
+          {user ? `${user.name} · ${user.perfil}` : '—'}
+        </User>
       </Left>
       <Actions>
         <IconButton

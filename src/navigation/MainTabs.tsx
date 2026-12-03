@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useTheme } from 'styled-components/native';
+import { useAuth } from '../context/AuthContext';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { InventoryScreen } from '../screens/InventoryScreen';
 import type { MainTabParamList } from './types';
@@ -9,9 +10,13 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export function MainTabs() {
   const t = useTheme();
+  // Mesma regra do site: o painel de gestão é de Administrador e Gerente;
+  // o Operador fica com a consulta de estoque.
+  const { isGestao } = useAuth();
 
   return (
     <Tab.Navigator
+      key={isGestao ? 'gestao' : 'operador'}
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
@@ -22,21 +27,23 @@ export function MainTabs() {
         tabBarInactiveTintColor: t.colors.textMuted,
       }}
     >
-      <Tab.Screen
-        name="Dashboard"
-        component={DashboardScreen}
-        options={{
-          title: 'Início',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" color={color} size={size} />
-          ),
-        }}
-      />
+      {isGestao ? (
+        <Tab.Screen
+          name="Dashboard"
+          component={DashboardScreen}
+          options={{
+            title: 'Início',
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="home-outline" color={color} size={size} />
+            ),
+          }}
+        />
+      ) : null}
       <Tab.Screen
         name="Inventory"
         component={InventoryScreen}
         options={{
-          title: 'Inventário',
+          title: isGestao ? 'Inventário' : 'Estoque',
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="cube-outline" color={color} size={size} />
           ),
