@@ -2,52 +2,45 @@ import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { useTheme } from 'styled-components/native';
 import type { ApiGrupoValidade, ApiMovimentacaoSemana } from '../types/api';
+import { formatNumber } from '../utils/format';
 
 const BAR_H = 128;
+/** Mesma cor do site para a barra "Vencidos no mês" (hsl(0, 72%, 58%)). */
+const COR_VENCIDOS_MES = '#E14747';
 
-/** "1–7 dez" → "1–7" no eixo (o mês aparece no subtítulo). */
-const rotuloCurto = (nome: string) => nome.split(' ')[0];
+type MovementProps = {
+  weeks: ApiMovimentacaoSemana[];
+  /** Há filtros aplicados (muda o texto quando não há movimentação). */
+  filtrado?: boolean;
+};
 
-export function MovementChart({ weeks }: { weeks: ApiMovimentacaoSemana[] }) {
+/**
+ * Movimentação do mês, como no site: o servidor manda o mês dividido em semanas
+ * e aqui somamos tudo para mostrar o total de entradas e saídas em barras horizontais.
+ */
+export function MovementChart({ weeks, filtrado = false }: MovementProps) {
   const t = useTheme();
-  const entradas = weeks.reduce((s, w) => s + (w.entradas ?? 0), 0);
-  const saidas = weeks.reduce((s, w) => s + (w.saidas ?? 0), 0);
-  const saldo = entradas - saidas;
-  const max = Math.max(1, ...weeks.flatMap((w) => [w.entradas, w.saidas]));
+  const totais = [
+    { nome: 'Entradas', cor: t.colors.chartBar1, total: weeks.reduce((s, w) => s + (w.entradas ?? 0), 0) },
+    { nome: 'Saídas', cor: t.colors.chartBar2, total: weeks.reduce((s, w) => s + (w.saidas ?? 0), 0) },
+  ];
+  const saldo = totais[0].total - totais[1].total;
+  const max = Math.max(1, ...totais.map((x) => x.total));
 
-  if (entradas === 0 && saidas === 0) {
+  if (totais.every((x) => x.total === 0)) {
     return (
       <Text style={{ color: t.colors.textMuted, fontSize: 13, paddingVertical: 16 }}>
-        Nenhuma entrada ou saída registrada neste mês.
+        {filtrado ? 'Nenhuma entrada ou saída no mês para esta seleção.' : 'Nenhuma entrada ou saída registrada neste mês.'}
       </Text>
     );
   }
 
-  const barra = (valor: number, cor: string, rotulo: string, semana: string) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${semana}: ${valor} ${rotulo.toLowerCase()}`}
-      onPress={() => Alert.alert(rotulo, `${semana}: ${valor} registro(s)`)}
-      style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}
-    >
-      <Text style={{ fontSize: 10, fontWeight: '700', color: t.colors.text, marginBottom: 3 }}>{valor}</Text>
-      <View
-        style={{
-          width: '100%',
-          height: Math.max(valor > 0 ? 4 : 0, (valor / max) * BAR_H),
-          backgroundColor: cor,
-          borderTopLeftRadius: 4,
-          borderTopRightRadius: 4,
-        }}
-      />
-    </Pressable>
-  );
-
   return (
     <View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, marginBottom: 12 }}>
-        <Legenda cor={t.colors.chartBar1} texto={`Entradas ${entradas}`} />
-        <Legenda cor={t.colors.chartBar2} texto={`Saídas ${saidas}`} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, marginBottom: 16 }}>
+        {totais.map((x) => (
+          <Legenda key={x.nome} cor={x.cor} texto={x.nome} valor={x.total} />
+        ))}
         <Text
           style={{
             marginLeft: 'auto',
@@ -57,38 +50,51 @@ export function MovementChart({ weeks }: { weeks: ApiMovimentacaoSemana[] }) {
           }}
         >
           Saldo {saldo >= 0 ? '+' : ''}
-          {saldo}
+          {formatNumber(saldo)}
         </Text>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: BAR_H + 22 }}>
-        {weeks.map((w) => (
-          <View key={w.nome} style={{ flex: 1, flexDirection: 'row', gap: 3, height: BAR_H + 22 }}>
-            {barra(w.entradas, t.colors.chartBar1, 'Entradas', w.nome)}
-            {barra(w.saidas, t.colors.chartBar2, 'Saídas', w.nome)}
-          </View>
-        ))}
-      </View>
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-        {weeks.map((w) => (
-          <Text key={w.nome} style={{ flex: 1, textAlign: 'center', fontSize: 11, color: t.colors.textMuted }}>
-            {rotuloCurto(w.nome)}
-          </Text>
+      <View style={{ gap: 14 }}>
+        {totais.map((x) => (
+          <Pressable
+            key={x.nome}
+            accessibilityRole="button"
+            accessibilityLabel={`${x.nome}: ${formatNumber(x.total)} registros no mês`}
+            onPress={() => Alert.alert(x.nome, `${formatNumber(x.total)} registro(s) no mês`)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+          >
+            <Text style={{ width: 64, fontSize: 12, color: t.colors.textMuted }}>{x.nome}</Text>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View
+                style={{
+                  height: 28,
+                  width: `${Math.max(x.total > 0 ? 2 : 0, (85 * x.total) / max)}%`,
+                  backgroundColor: x.cor,
+                  borderTopRightRadius: 4,
+                  borderBottomRightRadius: 4,
+                }}
+              />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: t.colors.text }}>{formatNumber(x.total)}</Text>
+            </View>
+          </Pressable>
         ))}
       </View>
     </View>
   );
 }
 
-function Legenda({ cor, texto }: { cor: string; texto: string }) {
+function Legenda({ cor, texto, valor }: { cor: string; texto: string; valor: number }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: cor }} />
-      <Text style={{ fontSize: 13, color: t.colors.textMuted }}>{texto}</Text>
+      <Text style={{ fontSize: 13, color: t.colors.textMuted }}>
+        {texto} <Text style={{ fontWeight: '700', color: t.colors.text }}>{formatNumber(valor)}</Text>
+      </Text>
     </View>
   );
 }
 
+/** Faixas de validade em barras verticais, como no site. */
 function Faixas({ grupos, vazio }: { grupos: ApiGrupoValidade[]; vazio: string }) {
   const t = useTheme();
   if (grupos.every((g) => g.quantidade === 0)) {
@@ -96,25 +102,39 @@ function Faixas({ grupos, vazio }: { grupos: ApiGrupoValidade[]; vazio: string }
   }
   const maior = Math.max(1, ...grupos.map((g) => g.quantidade));
   return (
-    <View style={{ gap: 16 }}>
-      {grupos.map((g) => (
-        <View key={g.nome}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-            <Text style={{ color: t.colors.text, fontSize: 13 }}>{g.nome}</Text>
-            <Text style={{ color: t.colors.text, fontSize: 13, fontWeight: '700' }}>{g.quantidade}</Text>
-          </View>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: t.colors.border }}>
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, height: BAR_H + 20 }}>
+        {grupos.map((g) => (
+          <View
+            key={g.nome}
+            accessible
+            accessibilityLabel={`${g.nome}: ${formatNumber(g.quantidade)} pacotes`}
+            style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: BAR_H + 20 }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: t.colors.text, marginBottom: 3 }}>
+              {formatNumber(g.quantidade)}
+            </Text>
             <View
               style={{
-                height: 8,
-                borderRadius: 4,
-                width: `${(100 * g.quantidade) / maior}%`,
+                width: '100%',
+                maxWidth: 56,
+                height: Math.max(g.quantidade > 0 ? 4 : 0, (g.quantidade / maior) * BAR_H),
                 backgroundColor: g.cor,
+                borderTopLeftRadius: 4,
+                borderTopRightRadius: 4,
               }}
             />
           </View>
-        </View>
-      ))}
+        ))}
+      </View>
+      <View style={{ height: 1, backgroundColor: t.colors.border }} />
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+        {grupos.map((g) => (
+          <Text key={g.nome} style={{ flex: 1, textAlign: 'center', fontSize: 11, color: t.colors.textMuted }}>
+            {g.nome}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 }
@@ -124,12 +144,19 @@ type ValidityProps = {
   expired: number;
   expiringGroups: ApiGrupoValidade[];
   expiredGroups: ApiGrupoValidade[];
+  /** Quarta barra da aba "A vencer". Só aparece se o servidor já envia o campo. */
+  expiredThisMonth?: number;
 };
 
-/** Abas "A vencer" (até 7 dias) e "Vencidos" (por dias de atraso), como no site. */
-export function ValidityTabs({ expiring, expired, expiringGroups, expiredGroups }: ValidityProps) {
+/** Abas "A vencer" (até 7 dias + vencidos no mês) e "Vencidos" (por dias de atraso), como no site. */
+export function ValidityTabs({ expiring, expired, expiringGroups, expiredGroups, expiredThisMonth }: ValidityProps) {
   const t = useTheme();
   const [aba, setAba] = useState<'proximos' | 'vencidos'>('proximos');
+  const gruposProximos =
+    expiredThisMonth === undefined
+      ? expiringGroups
+      : [...expiringGroups, { nome: 'Vencidos no mês', quantidade: expiredThisMonth, cor: COR_VENCIDOS_MES }];
+
   const Aba = ({ id, rotulo, total }: { id: typeof aba; rotulo: string; total: number }) => {
     const ativa = aba === id;
     return (
@@ -164,7 +191,7 @@ export function ValidityTabs({ expiring, expired, expiringGroups, expiredGroups 
         <Aba id="vencidos" rotulo="Vencidos" total={expired} />
       </View>
       {aba === 'proximos' ? (
-        <Faixas grupos={expiringGroups} vazio="Nenhum pacote vence nos próximos 7 dias nesta seleção." />
+        <Faixas grupos={gruposProximos} vazio="Nenhum pacote vence nos próximos 7 dias nesta seleção." />
       ) : (
         <Faixas grupos={expiredGroups} vazio="Nenhum pacote vencido nesta seleção." />
       )}

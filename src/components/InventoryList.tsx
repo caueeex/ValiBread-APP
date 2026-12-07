@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import styled from 'styled-components/native';
 import type { InventoryItem } from '../types/inventory';
 import { brDateSortKey } from '../utils/date';
+import { formatQuantity } from '../utils/format';
 import { Button } from './Button';
 import { SelectField } from './SelectField';
 import { ValidityBadge } from './ValidityBadge';
@@ -90,7 +91,9 @@ export function InventoryRow({ item }: { item: InventoryItem }) {
         <Name numberOfLines={2}>{item.productName}</Name>
         <ValidityBadge daysLeft={item.daysLeft} />
       </Top>
-      <Meta>Lote {item.lot || '—'}</Meta>
+      <Meta>
+        Lote {item.lot || '—'} · Quantidade {formatQuantity(item.quantity)}
+      </Meta>
       <Mono selectable>RFID {item.rfid || '—'}</Mono>
       <Meta>
         Fabricação {item.manufactureDate || '—'} · Validade {item.expiryDate || '—'}

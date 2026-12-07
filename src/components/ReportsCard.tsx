@@ -6,6 +6,7 @@ import { downloadAndShare, MIME_PDF, MIME_XLSX } from '../services/download';
 import { errorMessage } from '../services/http';
 import type { ApiRelatorioPreview, TipoRelatorio } from '../types/api';
 import { firstDayOfMonthBrasilia, formatDateTime, todayBrasilia } from '../utils/date';
+import { formatNumber, formatQuantity } from '../utils/format';
 import { Button } from './Button';
 import { Card } from './Card';
 import { DateField } from './DateField';
@@ -127,7 +128,12 @@ export function ReportsCard({ style }: { style?: object }) {
       ) : preview ? (
         <View style={{ marginTop: 16, gap: 8 }}>
           <Text style={{ color: t.colors.text, fontWeight: '700' }}>
-            {preview.total} {preview.total === 1 ? 'registro' : 'registros'} no período
+            {formatNumber(preview.total)} {preview.total === 1 ? 'registro' : 'registros'} no período
+            {preview.totalUnidades != null && preview.total > 0 ? (
+              <Text style={{ color: t.colors.textMuted, fontWeight: '400' }}>
+                {' '}· {formatNumber(preview.totalUnidades)} unidades
+              </Text>
+            ) : null}
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {Object.entries(preview.resumo)
@@ -158,7 +164,8 @@ export function ReportsCard({ style }: { style?: object }) {
                 {m.tipo_movimentacao} · {m.pacote?.lote?.produto?.nome ?? 'Produto não informado'}
               </Text>
               <Text style={{ color: t.colors.textMuted, fontSize: 12 }}>
-                Lote {m.pacote?.lote?.codigo_lote ?? '—'} · {formatDateTime(m.data_hora)}
+                Lote {m.pacote?.lote?.codigo_lote ?? '—'} · Qtd. {formatQuantity(m.pacote?.quantidade)} ·{' '}
+                {formatDateTime(m.data_hora)}
               </Text>
             </View>
           ))}

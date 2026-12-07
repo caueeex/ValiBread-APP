@@ -72,16 +72,21 @@ export function formatDateTime(valor: string | null | undefined): string {
   return `${dois(r.dia)}/${dois(r.mes)}/${String(r.ano).slice(2)} ${dois(r.hora)}:${dois(r.min)}`;
 }
 
-/** Instante → "AAAA-MM-DD" em Brasília. */
-export function isoDateBrasilia(valor: string): string | null {
-  const comFuso = /(Z|[+-]\d{2}:?\d{2})$/i.test(valor) ? valor : `${valor}Z`;
-  const d = new Date(comFuso);
-  if (Number.isNaN(d.getTime())) return null;
-  const r = relogioBrasilia(d);
-  return `${r.ano}-${dois(r.mes)}-${dois(r.dia)}`;
-}
-
 /** Primeiro dia do mês corrente (Brasília). */
 export function firstDayOfMonthBrasilia(): string {
   return `${todayBrasilia().slice(0, 7)}-01`;
+}
+
+/** Instante da API → "agora", "há 5 min", "há 3 h", "há 2 d" (mesmos textos do site). */
+export function tempoRelativo(valor: string | null | undefined, agora = Date.now()): string {
+  if (!valor) return '';
+  const comFuso = /(Z|[+-]\d{2}:?\d{2})$/i.test(valor) ? valor : `${valor}Z`;
+  const instante = new Date(comFuso).getTime();
+  if (Number.isNaN(instante)) return '';
+  const minutos = Math.floor((agora - instante) / 60_000);
+  if (minutos < 1) return 'agora';
+  if (minutos < 60) return `há ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `há ${horas} h`;
+  return `há ${Math.floor(horas / 24)} d`;
 }

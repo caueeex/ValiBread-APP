@@ -1,6 +1,6 @@
 import type {
-  ApiAlerta,
   ApiDashboardData,
+  ApiNotificacoes,
   ApiPacote,
   ApiProduto,
   ApiRelatorioPreview,
@@ -8,7 +8,8 @@ import type {
   TipoRelatorio,
 } from '../types/api';
 import type { DashboardPayload, InventoryFilters, InventoryItem } from '../types/inventory';
-import { daysFromToday, formatDisplayDate, isoDateBrasilia, todayBrasilia } from '../utils/date';
+import { daysFromToday, formatDisplayDate } from '../utils/date';
+import { quantidadeOuNull } from '../utils/format';
 import { apiRequest } from './http';
 
 // ── Autenticação ─────────────────────────────────────────────────────────
@@ -58,6 +59,7 @@ export function mapDashboard(data: ApiDashboardData): DashboardPayload {
     productName: row.nome,
     lot: row.lote ?? '',
     rfid: row.tagRfid ?? '',
+    quantity: quantidadeOuNull(row.quantidade),
     manufactureDate: row.dataFabricacao ?? '',
     expiryDate: row.dataValidade ?? '',
     daysLeft: row.diasRestantes,
@@ -70,9 +72,8 @@ export function mapDashboard(data: ApiDashboardData): DashboardPayload {
     expiredItems: data.itensVencidos?.totalVencidos ?? 0,
     expiringGroups: data.alertaValidade?.grupos ?? [],
     expiredGroups: data.itensVencidos?.grupos ?? [],
+    expiredThisMonth: data.alertaValidade?.vencidosMes,
     movement: data.movimentacaoMes ?? [],
-    recentAlerts: data.alertasRecentes ?? [],
-    totalAlerts: data.totalAlertasRegistrados ?? 0,
     generatedAt: data.geradoEm,
   };
 }
@@ -126,6 +127,7 @@ export async function fetchEstoqueOperador(
       productName: p.lote?.produto?.nome ?? 'Sem nome',
       lot: p.lote?.codigo_lote ?? '',
       rfid: etiquetaAtual(p),
+      quantity: quantidadeOuNull(p.quantidade),
       manufactureDate: '',
       expiryDate: formatDisplayDate(p.lote?.data_validade),
       daysLeft: daysFromToday(p.lote?.data_validade),
@@ -135,18 +137,16 @@ export async function fetchEstoqueOperador(
 
 // ── Alertas ───────────────────────────────────────────────────────────────
 
-/** Gera os alertas de vencimento do dia (o servidor evita duplicar). */
-export function checkVencimentosDiario(): Promise<unknown> {
-  return apiRequest('/api/alerta/check-diario', { method: 'POST' });
-}
-
-/** Alertas de vencimento próximo registrados hoje (Brasília). */
-export async function fetchAlertasVencimentoHoje(): Promise<ApiAlerta[]> {
-  const alertas = await apiRequest<ApiAlerta[]>('/api/alerta', {
-    params: { tipo_alerta: 'VENCIMENTO_PROXIMO' },
+/**
+ * GET /api/notificacoes — alertas calculados na hora pelo servidor (vencidos,
+ * a vencer, estoque baixo, leitor sem sinal e cadastros pendentes), com a mesma
+ * regra dos cards do dashboard. Sem `todas`, vêm os 30 primeiros; `total` é sempre o total.
+ */
+export function fetchNotificacoes(todas = false, signal?: AbortSignal): Promise<ApiNotificacoes> {
+  return apiRequest<ApiNotificacoes>('/api/notificacoes', {
+    params: todas ? { todas: '1' } : undefined,
+    signal,
   });
-  const hoje = todayBrasilia();
-  return (alertas ?? []).filter((a) => a.data_hora && isoDateBrasilia(a.data_hora) === hoje);
 }
 
 // ── Relatórios ────────────────────────────────────────────────────────────

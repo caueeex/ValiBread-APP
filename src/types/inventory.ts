@@ -1,4 +1,4 @@
-import type { ApiAlerta, ApiGrupoValidade, ApiMovimentacaoSemana } from './api';
+import type { ApiGrupoValidade, ApiMovimentacaoSemana } from './api';
 
 export type ValidityLevel = 'ok' | 'warning' | 'critical' | 'expired' | 'none';
 
@@ -7,6 +7,8 @@ export interface InventoryItem {
   productName: string;
   lot: string;
   rfid: string;
+  /** Unidades no pacote. null = não informada. */
+  quantity: number | null;
   /** DD/MM/AAAA ou vazio */
   manufactureDate: string;
   /** DD/MM/AAAA ou vazio */
@@ -34,8 +36,8 @@ export interface DashboardPayload {
   expiredItems: number;
   expiringGroups: ApiGrupoValidade[];
   expiredGroups: ApiGrupoValidade[];
+  /** Vencidos com validade no mês atual (undefined se o servidor ainda não envia). */
+  expiredThisMonth?: number;
   movement: ApiMovimentacaoSemana[];
-  recentAlerts: ApiAlerta[];
-  totalAlerts: number;
   generatedAt: string;
 }

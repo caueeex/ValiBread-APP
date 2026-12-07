@@ -7,5 +7,6 @@ export type RootStackParamList = {
 
 export type MainTabParamList = {
   Dashboard: undefined;
+  Alerts: undefined;
   Inventory: undefined;
 };

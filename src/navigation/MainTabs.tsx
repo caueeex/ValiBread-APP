@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useTheme } from 'styled-components/native';
 import { useAuth } from '../context/AuthContext';
+import { useNotificacoes } from '../hooks/useNotificacoes';
+import { AlertsScreen } from '../screens/AlertsScreen';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { InventoryScreen } from '../screens/InventoryScreen';
 import type { MainTabParamList } from './types';
@@ -13,6 +15,8 @@ export function MainTabs() {
   // Mesma regra do site: o painel de gestão é de Administrador e Gerente;
   // o Operador fica com a consulta de estoque.
   const { isGestao } = useAuth();
+  // Contador da aba Alertas: mesmo total do sino do site.
+  const totalAlertas = useNotificacoes().data?.total ?? 0;
 
   return (
     <Tab.Navigator
@@ -35,6 +39,19 @@ export function MainTabs() {
             title: 'Início',
             tabBarIcon: ({ color, size }) => (
               <Ionicons name="home-outline" color={color} size={size} />
+            ),
+          }}
+        />
+      ) : null}
+      {isGestao ? (
+        <Tab.Screen
+          name="Alerts"
+          component={AlertsScreen}
+          options={{
+            title: 'Alertas',
+            tabBarBadge: totalAlertas > 0 ? (totalAlertas > 99 ? '99+' : totalAlertas) : undefined,
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="notifications-outline" color={color} size={size} />
             ),
           }}
         />

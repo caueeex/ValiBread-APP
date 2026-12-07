@@ -13,8 +13,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://urdikcvrgpmvpgrukjsi.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": ""
+        "EXPO_PUBLIC_API_URL": "https://valibread-api.onrender.com",
+        "EXPO_PUBLIC_CHATBOT_URL": "https://valibread-chatbot.onrender.com"
       }
     },
     "production": {

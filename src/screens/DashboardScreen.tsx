@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
-import type { ComponentProps } from 'react';
+import { useEffect, type ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import styled, { useTheme } from 'styled-components/native';
 import { Button } from '../components/Button';
@@ -13,13 +13,15 @@ import { ExpiryPopup } from '../components/ExpiryPopup';
 import { FadeInView } from '../components/FadeInView';
 import { FiltersCard } from '../components/FiltersCard';
 import { InventoryRow } from '../components/InventoryList';
-import { RecentAlerts } from '../components/RecentAlerts';
+import { NotificationList } from '../components/NotificationList';
 import { ReportsCard } from '../components/ReportsCard';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionTitle } from '../components/SectionTitle';
 import { useDashboardFilters } from '../context/InventoryFiltersContext';
 import { useDashboard } from '../hooks/useDashboard';
 import { useExpiryAlerts } from '../hooks/useExpiryAlerts';
+import { useNotificacoes } from '../hooks/useNotificacoes';
+import { acordarAssistente } from '../services/assistente';
 import { errorMessage } from '../services/http';
 import { formatDateTime } from '../utils/date';
 
@@ -94,8 +96,13 @@ export function DashboardScreen() {
   const filters = useDashboardFilters();
   const dashboard = useDashboard(filters.applied);
   const expiry = useExpiryAlerts();
+  const notificacoes = useNotificacoes();
   const data = dashboard.data;
   const mes = data?.movement[0]?.nome.split(' ')[1];
+  const filtrado = filters.activeCount > 0;
+
+  // Começa a acordar o assistente enquanto o painel carrega, para o chat abrir mais rápido.
+  useEffect(() => acordarAssistente(), []);
 
   return (
     <Page>
@@ -161,9 +168,22 @@ export function DashboardScreen() {
             <Card style={{ marginTop: 16 }}>
               <SectionTitle
                 title="Alertas recentes"
-                subtitle={`Exibindo até 5 de ${data.totalAlerts} registros`}
+                subtitle={`Exibindo até 5 de ${notificacoes.data?.total ?? 0} alertas`}
+                right={
+                  <Pressable accessibilityRole="link" onPress={() => navigation.navigate('Alerts' as never)} hitSlop={8}>
+                    <Text style={{ color: theme.colors.primary, fontWeight: '700', fontSize: 13 }}>Ver todos</Text>
+                  </Pressable>
+                }
               />
-              <RecentAlerts alertas={data.recentAlerts} />
+              {notificacoes.isPending && !notificacoes.data ? (
+                <ActivityIndicator color={theme.colors.primary} style={{ paddingVertical: 12 }} />
+              ) : notificacoes.isError && !notificacoes.data ? (
+                <Text style={{ color: theme.colors.textMuted, fontSize: 13, paddingVertical: 12 }}>
+                  {errorMessage(notificacoes.error, 'Não foi possível carregar os alertas.')}
+                </Text>
+              ) : (
+                <NotificationList itens={notificacoes.data?.notificacoes ?? []} limite={5} />
+              )}
             </Card>
 
             <Card style={{ marginTop: 16 }}>
@@ -173,15 +193,16 @@ export function DashboardScreen() {
                 expired={data.expiredItems}
                 expiringGroups={data.expiringGroups}
                 expiredGroups={data.expiredGroups}
+                expiredThisMonth={data.expiredThisMonth}
               />
             </Card>
 
             <Card style={{ marginTop: 16 }}>
               <SectionTitle
                 title="Movimentação do mês"
-                subtitle={`${filters.activeCount > 0 ? 'Registros semanais da seleção' : 'Registros semanais de todo o estoque'}${mes ? ` · ${mes}` : ''}`}
+                subtitle={`${filtrado ? 'Total de registros da seleção' : 'Total de registros de todo o estoque'}${mes ? ` · ${mes}` : ''}`}
               />
-              <MovementChart weeks={data.movement} />
+              <MovementChart weeks={data.movement} filtrado={filtrado} />
             </Card>
 
             <Card style={{ marginTop: 16 }}>
@@ -212,7 +233,13 @@ export function DashboardScreen() {
         )}
       </Content>
       <ChatFab />
-      <ExpiryPopup visible={expiry.visible} alertas={expiry.alertas} onClose={expiry.close} />
+      <ExpiryPopup
+        visible={expiry.visible}
+        alertas={expiry.alertas}
+        resumo={expiry.resumo}
+        onClose={expiry.close}
+        onOpenAlerts={() => navigation.navigate('Alerts' as never)}
+      />
     </Page>
   );
 }
