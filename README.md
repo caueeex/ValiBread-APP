@@ -60,7 +60,7 @@ O cadastro pelo app cria sempre uma conta **Operador**. O link de cadastro só a
 ## Funcionalidades
 
 - **Dashboard:** pacotes ativos, aguardando expedição, validade próxima e vencidos; alertas recentes; validade por faixa em barras ("A vencer", com a faixa "Vencidos no mês", e "Vencidos" por dias de atraso); total de entradas e saídas do mês; prioridade FEFO; atualização automática a cada 60 s.
-- **Alertas (aba própria, com contador):** calculados na hora pelo servidor (`/api/notificacoes`), com a mesma regra dos cards do dashboard: lotes vencidos e a vencer, estoque baixo, leitor RFID sem sinal e cadastros do leitor aguardando confirmação. Resumo em pacotes e filtros.
+- **Alertas (aba própria, com contador):** calculados na hora pelo servidor (`/api/notificacoes`), com a mesma regra dos cards do dashboard: lotes vencidos e a vencer, estoque baixo, leitor RFID sem sinal e cadastros do leitor aguardando confirmação. Resumo em pacotes, filtros e controle de lidos: o contador da aba mostra só os não lidos, e o que já foi lido fica salvo por usuário no aparelho.
 - **Popup de validade:** uma vez por sessão, com os lotes vencidos e os que vencem em até 7 dias.
 - **Filtros:** produto, lote, etiqueta RFID, fabricação e validade.
 - **Inventário:** quantidade de cada pacote, ordenação (validade, fabricação ou produto) e paginação.

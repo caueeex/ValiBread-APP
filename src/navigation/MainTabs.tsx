@@ -3,6 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useTheme } from 'styled-components/native';
 import { useAuth } from '../context/AuthContext';
 import { useNotificacoes } from '../hooks/useNotificacoes';
+import { useNotificacoesLidas } from '../hooks/useNotificacoesLidas';
 import { AlertsScreen } from '../screens/AlertsScreen';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { InventoryScreen } from '../screens/InventoryScreen';
@@ -15,8 +16,10 @@ export function MainTabs() {
   // Mesma regra do site: o painel de gestão é de Administrador e Gerente;
   // o Operador fica com a consulta de estoque.
   const { isGestao } = useAuth();
-  // Contador da aba Alertas: mesmo total do sino do site.
-  const totalAlertas = useNotificacoes().data?.total ?? 0;
+  // Contador da aba Alertas: alertas ainda não lidos, como o sino do site.
+  const alertas = useNotificacoes().data?.notificacoes ?? [];
+  const { lidos } = useNotificacoesLidas();
+  const naoLidas = alertas.filter((item) => !lidos.has(item.id)).length;
 
   return (
     <Tab.Navigator
@@ -49,7 +52,7 @@ export function MainTabs() {
           component={AlertsScreen}
           options={{
             title: 'Alertas',
-            tabBarBadge: totalAlertas > 0 ? (totalAlertas > 99 ? '99+' : totalAlertas) : undefined,
+            tabBarBadge: naoLidas > 0 ? (naoLidas > 9 ? '9+' : naoLidas) : undefined,
             tabBarIcon: ({ color, size }) => (
               <Ionicons name="notifications-outline" color={color} size={size} />
             ),

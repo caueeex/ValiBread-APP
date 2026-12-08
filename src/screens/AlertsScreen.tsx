@@ -11,6 +11,7 @@ import { alertaDeValidade, NotificationList } from '../components/NotificationLi
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionTitle } from '../components/SectionTitle';
 import { useNotificacoes } from '../hooks/useNotificacoes';
+import { useNotificacoesLidas } from '../hooks/useNotificacoesLidas';
 import { errorMessage } from '../services/http';
 import type { ApiNotificacao } from '../types/api';
 import { formatNumber, plural } from '../utils/format';
@@ -75,11 +76,14 @@ export function AlertsScreen() {
   const tabBarHeight = useBottomTabBarHeight();
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const query = useNotificacoes(true);
+  const { lidos, marcarLidos } = useNotificacoesLidas();
 
   const itens = query.data?.notificacoes ?? [];
   const resumo = query.data?.resumo;
   const outros = itens.filter((item) => passaNoFiltro(item, 'outros')).length;
   const visiveis = itens.filter((item) => passaNoFiltro(item, filtro));
+  const idsAtuais = itens.map((item) => item.id);
+  const naoLidas = itens.filter((item) => !lidos.has(item.id)).length;
 
   return (
     <Page>
@@ -147,8 +151,20 @@ export function AlertsScreen() {
         <Card style={{ marginTop: 16 }}>
           <SectionTitle
             title="Lista de alertas"
-            subtitle={`Validade agrupada por lote, do mais urgente para o menos urgente · ${plural(itens.length, 'alerta', 'alertas')}`}
+            subtitle={`Validade agrupada por lote, do mais urgente para o menos urgente · ${plural(itens.length, 'alerta', 'alertas')} · ${naoLidas} não ${naoLidas === 1 ? 'lido' : 'lidos'}`}
           />
+          <Pressable
+            onPress={() => marcarLidos(idsAtuais, idsAtuais)}
+            disabled={!naoLidas}
+            accessibilityRole="button"
+            accessibilityLabel="Marcar todos os alertas como lidos"
+            accessibilityState={{ disabled: !naoLidas }}
+            hitSlop={6}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 12, opacity: naoLidas ? 1 : 0.4 }}
+          >
+            <Ionicons name="checkmark-done" size={16} color={t.colors.primary} />
+            <Text style={{ color: t.colors.primary, fontWeight: '700', fontSize: 13 }}>Marcar todos como lidos</Text>
+          </Pressable>
           <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
             {FILTROS.map(({ valor, rotulo }) => {
               const ativo = filtro === valor;
@@ -190,6 +206,8 @@ export function AlertsScreen() {
             <NotificationList
               itens={visiveis}
               detalhado
+              lidos={lidos}
+              onMarcarLida={(id) => marcarLidos([id], idsAtuais)}
               vazio={`Nenhum alerta ${filtro === 'todos' ? 'no momento' : 'neste filtro'}.`}
             />
           )}
